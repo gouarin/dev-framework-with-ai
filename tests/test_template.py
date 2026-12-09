@@ -12,6 +12,7 @@ from conftest import ROOT, copy_fixture, sh
 from copier import run_copy
 
 SNIPPETS = ROOT / "snippets"
+SKILLS = ["finish-work", "release", "start-work", "triage-issue"]
 
 
 def paste_snippets(project: Path) -> None:
@@ -47,6 +48,12 @@ def test_generated_files(tmp_path, agents):
     assert (project / "tools" / "agents" / "agents.py").exists()
     assert (project / ".github" / "workflows" / "no-agent-signature.yml").exists()
     assert (project / "CLAUDE.md").exists() is ("claude" in agents)
+    skills = project / ".agents" / "skills"
+    assert sorted(p.name for p in skills.iterdir()) == SKILLS
+    link = project / ".claude" / "skills"
+    assert link.is_symlink() is ("claude" in agents)
+    if "claude" in agents:
+        assert link.resolve() == skills.resolve()
     assert (project / ".gemini" / "settings.json").exists() is ("gemini" in agents)
     assert "agents:" in (project / ".copier-answers.agents.yml").read_text()
 
@@ -63,6 +70,7 @@ def test_project(tmp_path, language):
     sh("pixi", "run", "-e", "lint", "pre-commit", "install", cwd=project)
     doctor = sh("pixi", "run", "doctor", cwd=project)
     assert "The agent layer is ready." in doctor.stdout
+    assert "4 skills follow the Agent Skills spec" in doctor.stdout
     sh("pixi", "run", "check", cwd=project)
 
     # the commit-msg hook refuses an agent signature, and only that

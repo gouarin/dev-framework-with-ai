@@ -1,7 +1,7 @@
 """Unit tests of tools/agents/agents.py, the script behind the pixi tasks."""
 
 import pytest
-from conftest import sh
+from conftest import ROOT, sh
 
 SIGNED = [
     "Co-Authored-By: Claude Opus <noreply@anthropic.com>",
@@ -109,3 +109,10 @@ def test_skill_spec(agents, tmp_path):
     assert agents._skill_problems(skill) == []
     skill.write_text("---\nname: Start_Work\ndescription: Start a change.\n---\n")
     assert len(agents._skill_problems(skill)) == 2
+
+
+@pytest.mark.parametrize(
+    "skill", sorted((ROOT / "template" / ".agents" / "skills").glob("*/SKILL.md"))
+)
+def test_template_skills(agents, skill):
+    assert agents._skill_problems(skill) == []
