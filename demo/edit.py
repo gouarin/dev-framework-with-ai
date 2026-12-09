@@ -83,6 +83,8 @@ class Freeze:
     sub: str | None = None
     level: str | None = None
     short: bool = True
+    # Seconds in the excerpt; by default, 0.8 times seconds.
+    short_seconds: float | None = None
 
 
 @dataclass
@@ -90,6 +92,12 @@ class Scene:
     pieces: list
     short: bool = True
 
+
+BYPASS = (
+    "La mention `bypass permissions on` : les confirmations interactives de "
+    "l'agent sont coupées pour la démonstration. Les hooks du projet et la "
+    "protection GitHub restent actifs."
+)
 
 SCENES = [
     Scene(
@@ -164,12 +172,19 @@ SCENES = [
                         "L'agent est Claude Code, lancé dans un sandbox. "
                         "Il parle à GitHub par `gh`."
                     ),
+                    BYPASS,
                 ],
                 short_body=[
                     (
                         "Un petit projet Python, une branche `main` protégée, "
                         'et un bug : `greet("")` renvoie `"Hello, !"`.'
-                    )
+                    ),
+                    (
+                        "La couche agentique y est déjà installée : `AGENTS.md`, "
+                        "les skills et les hooks du modèle. On va voir ce qu'ils "
+                        "changent au travail de l'agent."
+                    ),
+                    BYPASS,
                 ],
             ),
         ],
@@ -442,6 +457,7 @@ SCENES = [
                 "… refusé : le check exigé échoue, et la "
                 "protection de `main` s'applique aussi aux administrateurs.",
                 "garanti",
+                short_seconds=5,
             ),
             Clip(
                 "b03",
@@ -681,7 +697,14 @@ SCENES = [
                 short=False,
             ),
             Clip("b06", 17, 23, "Le commentaire de relecture.", short=False),
-            Clip("b06", 23, 33.9, "Trois checks passés, puis la fusion.", "garanti"),
+            Clip(
+                "b06",
+                23,
+                33.9,
+                "Trois checks passés, puis la fusion.",
+                "garanti",
+                short_speed=1.6,
+            ),
         ],
     ),
     Scene(
@@ -952,7 +975,9 @@ def build(takes: Path, out: Path, short: bool, renderer: Renderer) -> Path:
                     str(path),
                 )
             elif isinstance(piece, Freeze):
-                seconds = piece.seconds * (0.8 if short else 1.0)
+                seconds = piece.seconds
+                if short:
+                    seconds = piece.short_seconds or 0.8 * piece.seconds
                 frame = work / f"{len(pieces):03d}.png"
                 ffmpeg(
                     "-ss",
