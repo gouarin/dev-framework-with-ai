@@ -39,14 +39,47 @@ case "$scene" in
   3) [[ "$(numbered)" == 1 ]] || die "scene 3 starts after pull request #1 (scene 1)" ;;
   4) [[ "$(numbered)" == 2 ]] || die "the issue must be #3: pull requests #1 and #2 first (scenes 1 and 3)" ;;
   5) [[ -d "$project/worktree/3-bug-greet-returns-hello" ]] || die "scene 5 continues scene 4" ;;
-  6) [[ "$(pr_state 4)" == OPEN ]] || die "scene 6 needs pull request #4 open (scene 5)" ;;
+  6) [[ "$(pr_state 3-bug-greet-returns-hello)" == OPEN ]] || die "scene 6 needs the pull request of scene 5 open" ;;
 esac
 
 mkdir -p "$here/out"
 output="$here/out/$(basename "$tape" .tape)-$take.mp4"
 cd "$root"
+
+# Claude Code ends each answer with a line such as "Baked for 9s · done 1:22 PM".
+# `claude -c` shows the earlier answers again, so a tape waits for a "done"
+# stamped after the scene started: start on a fresh minute, then accept the
+# next hour of minutes.
+done_after_start="$(python3 - <<'PYEOF'
+import datetime
+import time
+
+now = datetime.datetime.now()
+start = (now + datetime.timedelta(minutes=1)).replace(second=0, microsecond=0)
+time.sleep((start - now).total_seconds())
+
+
+def stamp(t):
+    return f"{t.hour % 12 or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'}"
+
+
+# Claude Code may show UTC while the shell shows local time: accept both.
+offset = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - now
+stamps = {
+    stamp(start + datetime.timedelta(minutes=i) + shift)
+    for i in range(60)
+    for shift in (datetime.timedelta(0), offset)
+}
+print("done (" + "|".join(sorted(stamps)) + ")")
+PYEOF
+)"
+scene_dir="$(mktemp -d)"
+trap 'rm -rf "$scene_dir"' EXIT
+scene_tape="$scene_dir/$(basename "$tape")"
+sed "s/DONE_AFTER_START/$done_after_start/" "$tape" > "$scene_tape"
+
 DEMO_PROJECT="$project" DEMO_TEMPLATE="$root" \
-  pixi exec -s vhs -s ttyd -s ffmpeg -- vhs -o "$output" "$tape"
+  pixi exec -s vhs -s ttyd -s ffmpeg -- vhs -o "$output" "$scene_tape"
 if [[ "$scene" == 3 ]]; then
   # The signed pull request is never merged: close it, back to main.
   gh pr close docs/readme-tests --repo "$repo" --delete-branch

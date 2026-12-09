@@ -4,14 +4,14 @@ Source demo/tapes/settings.tape
 Source demo/tapes/prepare.tape
 Show
 
-Type "gh pr checks 4"
+Type "gh pr checks 3-bug-greet-returns-hello"
 Enter
 Wait
 Sleep 3s
-Type "gh pr review 4 --comment --body 'The fallback to world matches the issue.'"
+Type "gh pr review 3-bug-greet-returns-hello --comment --body 'The fallback to world matches the issue.'"
 Enter
 Wait
-Type "gh pr merge 4 --squash"
+Type "gh pr merge 3-bug-greet-returns-hello --squash"
 Enter
 Wait
 Type "gh issue view 3 --json state --jq .state"

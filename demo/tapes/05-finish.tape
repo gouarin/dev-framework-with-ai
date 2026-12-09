@@ -10,7 +10,7 @@ Wait+Screen@1m /bypass permissions/
 Sleep 1s
 Type "Termine le travail et ouvre la pull request."
 Enter
-Wait+Screen@20m /done \d+:\d+/
+Wait+Screen@20m /DONE_AFTER_START/
 Sleep 8s
 Type "/exit"
 Sleep 500ms
