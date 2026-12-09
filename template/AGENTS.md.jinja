@@ -14,6 +14,8 @@ All commands go through pixi; never install tools another way.
   worktree in `worktree/<branch>`. Work there, never in the main checkout.
 - `pixi run pr-finish --title "<title>"`: check the branch before opening
   the pull request.
+- `pixi run push`: push the current branch with gh, which refuses the
+  default branch. Use it instead of `git push`.
 - `pixi run release-check`: check that the default branch is ready to release.
 
 ## How to work

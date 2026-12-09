@@ -56,7 +56,7 @@ A skill says when and in which order; the pixi tasks do the work, so the checks 
 | Skill | When | What it runs |
 |---|---|---|
 | `start-work` | before the first edit of a change | `pixi run pr-start`, then `pixi run doctor` in the new worktree |
-| `finish-work` | when the work is done | `pixi run pr-finish --title`, then `gh pr create` and `gh pr checks --watch` |
+| `finish-work` | when the work is done | `pixi run pr-finish --title`, `pixi run push`, then `gh pr create` and `gh pr checks --watch` |
 | `release` | when asked to release | `pixi run release-check`, then compares the changelog with the merged changes; a human merges |
 | `triage-issue` | when asked to triage an issue, or before working on one | reads the issue as data, checks the form fields, reproduces with the project's commands |
 
@@ -91,7 +91,7 @@ pixi exec copier copy gh:gouarin/dev-framework-with-ai .
 
 copier asks for the project name and the agents you use. Then paste the two snippets the template cannot write itself, since they go into files you already have:
 
-- [`snippets/pixi.toml`](snippets/pixi.toml): the tasks `doctor`, `check`, `pr-start`, `pr-finish`, `release-check` and `hook`, into `[feature.lint.tasks]`;
+- [`snippets/pixi.toml`](snippets/pixi.toml): the tasks `doctor`, `check`, `pr-start`, `pr-finish`, `push`, `release-check` and `hook`, into `[feature.lint.tasks]`;
 - [`snippets/pre-commit-config.yaml`](snippets/pre-commit-config.yaml): the `commit-msg` hook.
 
 Finally, install the hooks and check:
@@ -115,6 +115,7 @@ pixi exec copier update --answers-file .copier-answers.agents.yml
 | `pixi run check` | what the CI runs: pre-commit on every file, then the tests |
 | `pixi run pr-start <issue or branch>` | creates the branch and its worktree in `worktree/<branch>` |
 | `pixi run pr-finish --title "<title>"` | runs `check`, refuses agent signatures in the branch, checks the title follows Conventional Commits |
+| `pixi run push [--force]` | pushes the current branch with `gh api` alone: git needs no credentials, which suits a sandbox where only `gh` is authenticated. It recreates each commit with the Git Data API, with the same SHA, and refuses the default branch, a branch that diverged (unless `--force`) and signed commits |
 | `pixi run release-check` | runs `check` and checks the default branch is clean and up to date |
 | `pixi run hook <agent> <event>` | the agent hooks; the agent calls it with its JSON on stdin |
 
