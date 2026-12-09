@@ -78,7 +78,44 @@ trap 'rm -rf "$scene_dir"' EXIT
 scene_tape="$scene_dir/$(basename "$tape")"
 sed "s/DONE_AFTER_START/$done_after_start/" "$tape" > "$scene_tape"
 
-DEMO_PROJECT="$project" DEMO_TEMPLATE="$root" \
+# The agent runs as a fresh Claude Code: its own configuration folder holds
+# only the login and the permission mode, so that no personal skill, plugin,
+# hook or memory shows up in the video. The sessions stay there, so that
+# scene 5 continues the session of scene 4.
+claude_config="${DEMO_CLAUDE_CONFIG:-$HOME/.cache/demo-claude-config}"
+if [[ ! -f "$claude_config/settings.json" ]]; then
+  mkdir -p "$claude_config"
+  chmod 700 "$claude_config"
+  [[ -f "$HOME/.claude/.credentials.json" ]] && cp "$HOME/.claude/.credentials.json" "$claude_config/"
+  python3 - "$claude_config" <<'PYEOF'
+import json
+import sys
+from pathlib import Path
+
+home, config = Path.home(), Path(sys.argv[1])
+
+
+def subset(path, keys):
+    data = json.loads(path.read_text()) if path.exists() else {}
+    return {key: data[key] for key in keys if key in data}
+
+
+settings = subset(
+    home / ".claude" / "settings.json",
+    ["permissions", "apiKeyHelper", "skipDangerousModePermissionPrompt",
+     "bypassPermissionsModeAccepted", "themeId"],
+)
+(config / "settings.json").write_text(json.dumps(settings, indent=1))
+state = subset(
+    home / ".claude.json",
+    ["hasCompletedOnboarding", "oauthAccount", "userID", "machineID",
+     "lastReleaseNotesSeen", "hasSeenAutoDefaultNudge"],
+)
+(config / ".claude.json").write_text(json.dumps(state))
+PYEOF
+fi
+
+CLAUDE_CONFIG_DIR="$claude_config" DEMO_PROJECT="$project" DEMO_TEMPLATE="$root" \
   pixi exec -s vhs -s ttyd -s ffmpeg -- vhs -o "$output" "$scene_tape"
 if [[ "$scene" == 3 ]]; then
   # The signed pull request is never merged: close it, back to main.

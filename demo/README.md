@@ -50,6 +50,12 @@ again on the same repository; for a new take of scenes 1, 3 or 4 to 6,
 recreate the repository with `setup.sh`. Scene 2 leaves the repository as it
 found it.
 
+The agent runs as a fresh Claude Code: `record.sh` gives it its own
+configuration folder (`DEMO_CLAUDE_CONFIG`, by default
+`~/.cache/demo-claude-config`) with only the login and the permission mode, so
+that no personal skill, plugin, hook or memory shows up. Delete that folder to
+start the agent's sessions over.
+
 Each tape starts with hidden commands (`prepare.tape`, `trust.tape`): a short
 prompt, no pager, the project folder, and Claude Code's trust dialog accepted
 off screen.
