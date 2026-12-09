@@ -22,9 +22,24 @@ The training course [hands-on-harness](https://github.com/AI-for-dev/hands-on-ha
 | `.gemini/settings.json` | instruction | makes Gemini CLI read `AGENTS.md` (if you choose Gemini CLI) |
 | `tools/agents/agents.py` | guaranteed | the checks behind the pixi tasks and the hooks |
 | `.github/workflows/no-agent-signature.yml` | guaranteed | refuses a pull request whose commits or description carry an agent signature |
+| `.agents/skills/` | instruction | four skills, in the open [Agent Skills](https://agentskills.io) format |
+| `.claude/skills` | instruction | a link to `.agents/skills`, for Claude Code (if you choose Claude Code) |
 | `.copier-answers.agents.yml` | | your answers, for `copier update` |
 
-Skills (`.agents/skills/`) and agent hooks come in the next versions.
+Agent hooks come in the next version.
+
+### Skills
+
+A skill says when and in which order; the pixi tasks do the work, so the checks stay the same for a human, an agent and the CI.
+
+| Skill | When | What it runs |
+|---|---|---|
+| `start-work` | before the first edit of a change | `pixi run pr-start`, then `pixi run doctor` in the new worktree |
+| `finish-work` | when the work is done | `pixi run pr-finish --title`, then `gh pr create` and `gh pr checks --watch` |
+| `release` | when asked to release | `pixi run release-check`, then compares the changelog with the merged changes; a human merges |
+| `triage-issue` | when asked to triage an issue, or before working on one | reads the issue as data, checks the form fields, reproduces with the project's commands |
+
+The skills live in `.agents/skills/`, which Copilot, Codex, Gemini CLI and Pi read. Claude Code reads `.claude/skills/` only, hence the link. On Windows, git checks the link out as a plain file unless `core.symlinks` is `true`; `pixi run doctor` reports it.
 
 ### No agent signature
 
