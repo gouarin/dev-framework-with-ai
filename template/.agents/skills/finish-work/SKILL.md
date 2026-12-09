@@ -15,7 +15,7 @@ description: Finish a change and open its pull request. Use when the work on a b
 3. Write the description in the repository's template
    (`.github/pull_request_template.md` when it exists): the problem, the change,
    and the evidence that it is right. It speaks about the code only.
-4. Push the branch and open the pull request with
+4. Push the branch with `pixi run push`, then open the pull request with
    `gh pr create --title "<title>" --body-file <file>`. Done when
    `gh pr checks --watch` ends green; a red check is part of this step.
 5. A human reviews and merges. Once `gh pr view` shows it merged, from the main

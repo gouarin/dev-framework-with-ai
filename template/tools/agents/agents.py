@@ -8,6 +8,7 @@ so that the rules live in one place and do not depend on the agent:
     python tools/agents/agents.py check-pr <base> <head>     # PR body in $PR_BODY
     python tools/agents/agents.py pr-start <issue number or branch name>
     python tools/agents/agents.py pr-finish [--title "<PR title>"]
+    python tools/agents/agents.py push [--force]
     python tools/agents/agents.py release-check
     python tools/agents/agents.py hook <claude|copilot> <event>  # JSON on stdin
 
@@ -17,6 +18,7 @@ Only the standard library is used: the CI runs it with the runner's python3.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -196,11 +198,26 @@ def _skill_problems(skill: Path) -> list[str]:
     return problems
 
 
+def gh_api(path: str, payload: dict | None = None, method: str = "GET"):
+    """Call the GitHub API through gh; raise CalledProcessError on an HTTP error."""
+    cmd = ["gh", "api", "-X", method, path]
+    if payload is not None:
+        cmd += ["--input", "-"]
+    result = subprocess.run(
+        cmd,
+        input=None if payload is None else json.dumps(payload),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    return json.loads(result.stdout) if result.stdout.strip() else None
+
+
 def _gh_json(path: str):
-    result = run("gh", "api", path, check=False, capture=True)
-    if result.returncode != 0 or not result.stdout.strip():
+    try:
+        return gh_api(path)
+    except subprocess.CalledProcessError:
         return None
-    return json.loads(result.stdout)
 
 
 SIGNATURE_CHECK = "no-agent-signature"
@@ -267,7 +284,15 @@ def doctor_checks(root: Path) -> list[tuple[str, str, str]]:
         "see the course framework",
     )
     tasks = _tasks(manifest)
-    needed = {"test", "doctor", "check", "pr-start", "pr-finish", "release-check"}
+    needed = {
+        "test",
+        "doctor",
+        "check",
+        "pr-start",
+        "pr-finish",
+        "push",
+        "release-check",
+    }
     adapters = (
         ".claude/settings.json",
         ".github/hooks/agents.json",
@@ -424,6 +449,161 @@ def cmd_pr_finish(args: argparse.Namespace) -> int:
     print(
         "Ready. Open the pull request with the repository template, without any agent signature."
     )
+    return 0
+
+
+# --- push through the GitHub API ---------------------------------------------
+#
+# git needs its own credentials to push over HTTPS; gh is often the only
+# authenticated tool, in an agent's sandbox for instance. `push` recreates the
+# commits with the Git Data API: same tree, message, author and dates, so the
+# same SHAs, and the local and remote branches stay identical.
+
+
+def github_repo() -> str:
+    return run(
+        "gh",
+        "repo",
+        "view",
+        "--json",
+        "nameWithOwner",
+        "--jq",
+        ".nameWithOwner",
+        capture=True,
+    ).stdout.strip()
+
+
+def _publish_commit(repo: str, sha: str) -> None:
+    parents = git("rev-list", "--parents", "-n", "1", sha).split()[1:]
+    entries = []
+    diff = git("diff-tree", "-r", "-z", "--no-renames", "--no-commit-id", "--root", sha)
+    fields = diff.split("\0")
+    for meta, path in zip(fields[0::2], fields[1::2]):
+        if not meta:
+            continue
+        _, mode, _, blob, status = meta[1:].split()
+        if status == "D":
+            entries.append(
+                {"path": path, "mode": "100644", "type": "blob", "sha": None}
+            )
+        elif mode == "160000":
+            entries.append({"path": path, "mode": mode, "type": "commit", "sha": blob})
+        else:
+            content = subprocess.run(
+                ["git", "cat-file", "blob", blob], capture_output=True, check=True
+            ).stdout
+            gh_api(
+                f"repos/{repo}/git/blobs",
+                {"encoding": "base64", "content": base64.b64encode(content).decode()},
+                "POST",
+            )
+            entries.append({"path": path, "mode": mode, "type": "blob", "sha": blob})
+    tree = {"tree": entries}
+    if parents:
+        tree["base_tree"] = git("rev-parse", f"{parents[0]}^{{tree}}")
+    made = gh_api(f"repos/{repo}/git/trees", tree, "POST")
+    if made["sha"] != git("rev-parse", f"{sha}^{{tree}}"):
+        raise RuntimeError(f"{sha[:7]}: GitHub built another tree")
+
+    def field(fmt: str) -> str:
+        return git("log", "-1", f"--format={fmt}", sha)
+
+    made = gh_api(
+        f"repos/{repo}/git/commits",
+        {
+            "message": run(
+                "git", "log", "-1", "--format=%B", sha, capture=True
+            ).stdout.rstrip("\n")
+            + "\n",
+            "tree": made["sha"],
+            "parents": parents,
+            "author": {
+                "name": field("%an"),
+                "email": field("%ae"),
+                "date": field("%aI"),
+            },
+            "committer": {
+                "name": field("%cn"),
+                "email": field("%ce"),
+                "date": field("%cI"),
+            },
+        },
+        "POST",
+    )
+    if made["sha"] != sha:
+        raise RuntimeError(
+            f"{sha[:7]}: GitHub built another commit ({made['sha'][:7]});"
+            " a signed commit cannot go through the API, push it with git"
+        )
+
+
+def cmd_push(args: argparse.Namespace) -> int:
+    try:
+        return _push(args)
+    except subprocess.CalledProcessError as error:
+        message = (error.stderr or "").strip().splitlines()
+        hint = ""
+        if any("403" in line for line in message):
+            hint = (
+                "\nthe token cannot write here; a commit that changes"
+                " .github/workflows/ also needs the Workflows permission"
+            )
+        return fail(
+            f"{' '.join(error.cmd[:5])}: {message[-1] if message else error}{hint}"
+        )
+
+
+def _push(args: argparse.Namespace) -> int:
+    branch, base = current_branch(), default_branch()
+    if branch in (base, ""):
+        return fail(
+            f"you are on '{base}' or on a detached HEAD: push a branch, then open a pull request"
+        )
+    repo = github_repo()
+    head = git("rev-parse", "HEAD")
+    remote = _gh_json(f"repos/{repo}/branches/{branch}")
+    known = []
+    if remote:
+        sha = remote["commit"]["sha"]
+        if sha == head:
+            print(f"{repo}:{branch} is up to date")
+            return 0
+        if not git_ok("cat-file", "-e", f"{sha}^{{commit}}"):
+            return fail(f"{repo}:{branch} has commits you do not have")
+        if not git_ok("merge-base", "--is-ancestor", sha, "HEAD") and not args.force:
+            return fail(
+                f"{repo}:{branch} is not an ancestor of HEAD: pass --force to replace it"
+            )
+        known.append(sha)
+    default = _gh_json(f"repos/{repo}/branches/{base}")
+    if default and git_ok("cat-file", "-e", f"{default['commit']['sha']}^{{commit}}"):
+        known.append(default["commit"]["sha"])
+    if not known:
+        return fail(
+            f"the last commit of {repo}:{base} is not here: git fetch origin {base}"
+        )
+    commits = git(
+        "rev-list", "--reverse", "--topo-order", "HEAD", "--not", *known
+    ).split()
+    for sha in commits:
+        _publish_commit(repo, sha)
+        print(f"  {git('log', '-1', '--format=%h %s', sha)}")
+    if remote:
+        gh_api(
+            f"repos/{repo}/git/refs/heads/{branch}",
+            {"sha": head, "force": args.force},
+            "PATCH",
+        )
+    else:
+        gh_api(
+            f"repos/{repo}/git/refs",
+            {"ref": f"refs/heads/{branch}", "sha": head},
+            "POST",
+        )
+    run("git", "update-ref", f"refs/remotes/origin/{branch}", head)
+    run("git", "config", f"branch.{branch}.remote", "origin")
+    run("git", "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+    print(f"Pushed {len(commits)} commit(s) to {repo}:{branch}")
     return 0
 
 
@@ -642,6 +822,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--title", help="the pull request title to check")
     p.set_defaults(func=cmd_pr_finish)
+    p = sub.add_parser(
+        "push", help="push the current branch through the GitHub API (gh)"
+    )
+    p.add_argument(
+        "--force", action="store_true", help="replace a remote branch that diverged"
+    )
+    p.set_defaults(func=cmd_push)
     p = sub.add_parser(
         "release-check", help="check that the default branch is ready to release"
     )
