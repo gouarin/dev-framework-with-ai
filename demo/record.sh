@@ -47,4 +47,10 @@ output="$here/out/$(basename "$tape" .tape)-$take.mp4"
 cd "$root"
 DEMO_PROJECT="$project" DEMO_TEMPLATE="$root" \
   pixi exec -s vhs -s ttyd -s ffmpeg -- vhs -o "$output" "$tape"
+if [[ "$scene" == 3 ]]; then
+  # The signed pull request is never merged: close it, back to main.
+  gh pr close docs/readme-tests --repo "$repo" --delete-branch
+  in_project switch -q main
+  in_project branch -D -q docs/readme-tests 2>/dev/null || true
+fi
 echo "Recorded $output"

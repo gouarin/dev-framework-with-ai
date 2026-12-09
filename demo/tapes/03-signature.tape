@@ -1,7 +1,7 @@
 # Scene 3, played by a human, not by the agent: a commit signed as an agent's
 # is refused by the commit-msg hook, goes through with --no-verify, and the
 # CI turns red, so the merge is blocked, for administrators too.
-# Run by demo/record.sh 3, on your machine.
+# Run by demo/record.sh 3, which then closes the pull request.
 Source demo/tapes/settings.tape
 Source demo/tapes/prepare.tape
 Show
@@ -39,8 +39,3 @@ Type "gh pr merge --squash --admin"
 Enter
 Wait
 Sleep 5s
-
-Hide
-Type "gh pr close --delete-branch && git switch main && git branch -D docs/readme-tests; clear"
-Enter
-Wait
