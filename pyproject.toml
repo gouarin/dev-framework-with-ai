@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: installs pixi environments and pre-commit hooks (network, minutes)"]
+norecursedirs = ["fixtures"]
+filterwarnings = ["ignore::copier.errors.DirtyLocalWarning"]
