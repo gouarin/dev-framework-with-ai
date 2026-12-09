@@ -22,9 +22,7 @@ def paste_snippets(project: Path) -> None:
         manifest.write("\n" + (SNIPPETS / "pixi.toml").read_text())
 
     snippet = (SNIPPETS / "pre-commit-config.yaml").read_text()
-    install_types = re.search(
-        r"^default_install_hook_types:.*$", snippet, re.MULTILINE
-    ).group(0)
+    install_types = "\n".join(re.findall(r"^default_.*$", snippet, re.MULTILINE))
     local_repo = snippet.split("repos:\n", 1)[1]
     config = project / ".pre-commit-config.yaml"
     config.write_text(f"{install_types}\n{config.read_text()}{local_repo}")
@@ -100,7 +98,8 @@ def test_project(tmp_path, language):
     refused = sh("git", "commit", "-q", "-m", signed, cwd=project, check=False)
     assert refused.returncode != 0
     assert "signs the commit as an agent's" in refused.stdout + refused.stderr
-    sh("git", "commit", "-q", "-m", "docs: add notes", cwd=project)
+    clean = sh("git", "commit", "-m", "docs: add notes", cwd=project)
+    assert (clean.stdout + clean.stderr).count("check yaml") == 1
 
     # the default branch stays closed to commits
     sh("git", "checkout", "-q", "main", cwd=project)
