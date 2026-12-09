@@ -23,10 +23,28 @@ The training course [hands-on-harness](https://github.com/AI-for-dev/hands-on-ha
 | `tools/agents/agents.py` | guaranteed | the checks behind the pixi tasks and the hooks |
 | `.github/workflows/no-agent-signature.yml` | guaranteed | refuses a pull request whose commits or description carry an agent signature |
 | `.agents/skills/` | instruction | four skills, in the open [Agent Skills](https://agentskills.io) format |
-| `.claude/skills` | instruction | a link to `.agents/skills`, for Claude Code (if you choose Claude Code) |
+| `.claude/skills` | instruction | a link to `.agents/skills`, for Claude Code (if you choose Claude Code or Cursor) |
+| `.claude/settings.json` | hook | the hooks below for Claude Code, Copilot CLI and Cursor, and Claude Code's attribution turned off (if you choose Claude Code or Cursor) |
+| `.github/hooks/agents.json` | hook | the same hooks for the Copilot cloud agent (if you choose Copilot) |
+| `.github/workflows/copilot-setup-steps.yml` | | installs pixi and the pre-commit hooks in the Copilot cloud agent's environment (if you choose Copilot) |
 | `.copier-answers.agents.yml` | | your answers, for `copier update` |
 
-Agent hooks come in the next version.
+### Agent hooks
+
+An agent hook runs outside the model, but only in the agent that has it, so it guarantees nothing for a human or another agent: pre-commit and the CI do. The hooks catch the same mistakes earlier, while the agent works. Each agent sends its own JSON; a small adapter in `agents.py` turns it into one of four checks, run by `pixi run hook <agent> <event>`:
+
+| When | Check |
+|---|---|
+| before a shell command | refuses `git commit` on the default branch, `git push` to it, and skipping the git hooks (`--no-verify`, `commit -n`, `core.hooksPath`) |
+| before a file edit | refuses `pixi.lock` (use `pixi add`) and files that may hold secrets (`.env`, `*.pem`, `*.key`, ...) |
+| after a file edit | runs pre-commit on the file and shows the agent what fails |
+| when the agent ends its turn | runs pre-commit on every changed file; on a failure the agent goes back to work, once |
+
+`.claude/settings.json` has become a common format: Claude Code reads it, and so do Copilot CLI and Cursor (Grok Build), which map Claude's events and tool names to their own. Copilot CLI also reads `.github/hooks/`, so with Copilot chosen it runs each check twice; the Copilot cloud agent reads `.github/hooks/` only, from the default branch. Codex, Gemini CLI and Pi have hooks in other formats; adapters for them are welcome.
+
+Cursor sets no limit on how many times a Claude-format stop hook sends the agent back to work; the adapter stops after one, from `stop_hook_active` (Claude Code, Copilot) or `loop_count` (Cursor).
+
+If pixi is missing, the Copilot hooks let the tool run (`|| true`): without it, Copilot would refuse every tool.
 
 ### Skills
 
@@ -70,7 +88,7 @@ pixi exec copier copy gh:gouarin/dev-framework-with-ai .
 
 copier asks for the project name and the agents you use. Then paste the two snippets the template cannot write itself, since they go into files you already have:
 
-- [`snippets/pixi.toml`](snippets/pixi.toml): the tasks `doctor`, `check`, `pr-start`, `pr-finish`, `release-check`, into `[feature.lint.tasks]`;
+- [`snippets/pixi.toml`](snippets/pixi.toml): the tasks `doctor`, `check`, `pr-start`, `pr-finish`, `release-check` and `hook`, into `[feature.lint.tasks]`;
 - [`snippets/pre-commit-config.yaml`](snippets/pre-commit-config.yaml): the `commit-msg` hook.
 
 Finally, install the hooks and check:
@@ -95,6 +113,7 @@ pixi exec copier update --answers-file .copier-answers.agents.yml
 | `pixi run pr-start <issue or branch>` | creates the branch and its worktree in `worktree/<branch>` |
 | `pixi run pr-finish --title "<title>"` | runs `check`, refuses agent signatures in the branch, checks the title follows Conventional Commits |
 | `pixi run release-check` | runs `check` and checks the default branch is clean and up to date |
+| `pixi run hook <agent> <event>` | the agent hooks; the agent calls it with its JSON on stdin |
 
 ## Development
 

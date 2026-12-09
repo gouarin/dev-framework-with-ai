@@ -4,6 +4,7 @@ These tests install pixi environments and pre-commit hooks: they need the
 network and take a few minutes.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -40,7 +41,9 @@ def apply_template(project: Path, agents: list[str]) -> None:
     )
 
 
-@pytest.mark.parametrize("agents", [["claude", "copilot"], ["codex", "gemini", "pi"]])
+@pytest.mark.parametrize(
+    "agents", [["claude", "copilot"], ["codex", "gemini", "pi"], ["cursor"]]
+)
 def test_generated_files(tmp_path, agents):
     project = copy_fixture("python", tmp_path / "project")
     apply_template(project, agents)
@@ -51,10 +54,21 @@ def test_generated_files(tmp_path, agents):
     skills = project / ".agents" / "skills"
     assert sorted(p.name for p in skills.iterdir()) == SKILLS
     link = project / ".claude" / "skills"
-    assert link.is_symlink() is ("claude" in agents)
-    if "claude" in agents:
+    reads_claude_files = "claude" in agents or "cursor" in agents
+    assert link.is_symlink() is reads_claude_files
+    if reads_claude_files:
         assert link.resolve() == skills.resolve()
     assert (project / ".gemini" / "settings.json").exists() is ("gemini" in agents)
+    claude = project / ".claude" / "settings.json"
+    assert claude.exists() is reads_claude_files
+    copilot = project / ".github" / "hooks" / "agents.json"
+    assert copilot.exists() is ("copilot" in agents)
+    setup = project / ".github" / "workflows" / "copilot-setup-steps.yml"
+    assert setup.exists() is ("copilot" in agents)
+    for adapter in (claude, copilot):
+        if adapter.exists():
+            commands = json.dumps(json.loads(adapter.read_text()))
+            assert "pixi run --quiet" in commands and " hook " in commands
     assert "agents:" in (project / ".copier-answers.agents.yml").read_text()
 
 

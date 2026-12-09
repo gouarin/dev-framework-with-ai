@@ -9,6 +9,7 @@ so that the rules live in one place and do not depend on the agent:
     python tools/agents/agents.py pr-start <issue number or branch name>
     python tools/agents/agents.py pr-finish [--title "<PR title>"]
     python tools/agents/agents.py release-check
+    python tools/agents/agents.py hook <claude|copilot> <event>  # JSON on stdin
 
 Only the standard library is used: the CI runs it with the runner's python3.
 """
@@ -16,6 +17,7 @@ Only the standard library is used: the CI runs it with the runner's python3.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -213,9 +215,12 @@ def doctor_checks(root: Path) -> list[tuple[str, str, str]]:
         "see the course framework",
     )
     tasks = _tasks(manifest)
-    missing = sorted(
-        {"test", "doctor", "check", "pr-start", "pr-finish", "release-check"} - tasks
-    )
+    needed = {"test", "doctor", "check", "pr-start", "pr-finish", "release-check"}
+    if (root / ".claude" / "settings.json").exists() or (
+        root / ".github" / "hooks" / "agents.json"
+    ).exists():
+        needed.add("hook")
+    missing = sorted(needed - tasks)
     add(
         not missing,
         "pixi tasks of the agent layer",
@@ -397,6 +402,174 @@ def cmd_release_check(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- agent hooks -------------------------------------------------------------
+#
+# Each agent sends its own JSON on stdin and expects its own answer. The
+# adapters below turn the JSON into one of four events, and the answer back:
+#
+#   shell(command)  before a shell command      may block
+#   edit(path)      before a file edit          may block
+#   edited(path)    after a file edit           reports pre-commit's findings
+#   stop()          when the agent ends a turn  may send the agent back to work
+
+GIT_COMMIT = re.compile(r"\bgit\b(\s+-[cC]\s+\S+)*\s+commit\b")
+GIT_PUSH = re.compile(r"\bgit\b(\s+-[cC]\s+\S+)*\s+push\b(?P<args>[^;&|]*)")
+SKIP_HOOKS = re.compile(r"--no-verify\b|core\.hooksPath")
+COMMIT_NO_VERIFY = re.compile(r"\bgit\b.*\bcommit\b[^;&|]*\s-[a-zA-Z]*n[a-zA-Z]*\b")
+
+
+def _in(cwd: Path, *args: str) -> str:
+    return run("git", "-C", str(cwd), *args, check=False, capture=True).stdout.strip()
+
+
+def _toplevel(path: Path) -> Path | None:
+    folder = path if path.is_dir() else path.parent
+    while not folder.exists():
+        folder = folder.parent
+    top = _in(folder, "rev-parse", "--show-toplevel")
+    return Path(top) if top else None
+
+
+def check_shell(command: str, cwd: Path) -> str | None:
+    """Why the shell command must not run, or None."""
+    if SKIP_HOOKS.search(command) or COMMIT_NO_VERIFY.search(command):
+        return "The git hooks always run: drop --no-verify and fix what they report."
+    branch = _in(cwd, "branch", "--show-current")
+    origin_head = _in(cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    base = origin_head.removeprefix("origin/") or "main"
+    if GIT_COMMIT.search(command) and branch == base:
+        return f"No commit on '{base}': run pixi run pr-start <issue or branch> first."
+    push = GIT_PUSH.search(command)
+    if push:
+        words = push.group("args").split()
+        refs = [w for w in words if not w.startswith("-")]
+        targets = {r.split(":")[-1].removeprefix("refs/heads/") for r in refs[1:]}
+        if base in targets or (len(refs) <= 1 and branch == base):
+            return f"No push to '{base}': push your branch and open a pull request."
+    return None
+
+
+def check_edit(path: Path) -> str | None:
+    """Why the file must not be edited, or None."""
+    if path.name == "pixi.lock":
+        return "pixi.lock is written by pixi: change pixi.toml with pixi add."
+    if SECRET_FILES.search(path.as_posix()):
+        return f"{path.name} may hold secrets: leave it to the user."
+    return None
+
+
+def precommit_on(files: list[str], top: Path) -> str | None:
+    """pre-commit's report on these files when it fails, or None."""
+    if not files:
+        return None
+    result = subprocess.run(
+        ["pre-commit", "run", "--files", *files],
+        check=False,
+        cwd=top,
+        text=True,
+        capture_output=True,
+        env={**os.environ, "SKIP": "no-commit-to-branch"},
+    )
+    if result.returncode == 0:
+        return None
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    return "pre-commit failed; formatters may have changed the files:\n" + "\n".join(
+        lines[-40:]
+    )
+
+
+def check_edited(path: Path) -> str | None:
+    top = _toplevel(path)
+    if top is None or not path.exists():
+        return None
+    return precommit_on([str(path.resolve().relative_to(top.resolve()))], top)
+
+
+def check_stop(cwd: Path) -> str | None:
+    top = _toplevel(cwd)
+    if top is None:
+        return None
+    status = _in(top, "status", "--porcelain", "--untracked-files=all")
+    files = [line[3:].split(" -> ")[-1] for line in status.splitlines()]
+    files = [f for f in files if (top / f).is_file()]
+    return precommit_on(files, top)
+
+
+def _payload() -> dict:
+    text = sys.stdin.read()
+    return json.loads(text) if text.strip() else {}
+
+
+def _args(value) -> dict:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError:
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
+SHELL_TOOLS = {"bash", "powershell", "shell"}
+EDIT_TOOLS = {"edit", "write", "notebookedit", "create", "multiedit"}
+
+
+def event_from(agent: str, event: str, payload: dict) -> tuple[str, str]:
+    """(kind, argument) for kind in shell, edit, edited, stop, or ('', '')."""
+    if agent == "claude":
+        tool = str(payload.get("tool_name", "")).lower()
+        args = _args(payload.get("tool_input"))
+    else:
+        tool = str(payload.get("toolName", "")).lower()
+        args = _args(payload.get("toolArgs"))
+    path = args.get("file_path") or args.get("notebook_path") or args.get("path") or ""
+    name = event.lower()
+    if name in ("stop", "agentstop"):
+        return "stop", ""
+    if tool in SHELL_TOOLS and name == "pretooluse":
+        return "shell", str(args.get("command", ""))
+    if tool in EDIT_TOOLS and path:
+        if name == "pretooluse":
+            return "edit", str(path)
+        if name == "posttooluse":
+            return "edited", str(path)
+    return "", ""
+
+
+def cmd_hook(args: argparse.Namespace) -> int:
+    payload = _payload()
+    cwd = Path(payload.get("cwd") or os.getcwd())
+    kind, value = event_from(args.agent, args.event, payload)
+    if kind == "stop" and (
+        payload.get("stop_hook_active") or payload.get("loop_count")
+    ):
+        return 0  # already sent back once: let the agent stop
+    if kind == "shell":
+        reason = check_shell(value, cwd)
+    elif kind in ("edit", "edited"):
+        path = Path(value) if Path(value).is_absolute() else cwd / value
+        reason = check_edit(path) if kind == "edit" else check_edited(path)
+    elif kind == "stop":
+        reason = check_stop(cwd)
+    else:
+        reason = None
+    if reason is None:
+        return 0
+
+    if args.agent == "claude":
+        # exit code 2: PreToolUse blocks, PostToolUse shows stderr to the agent,
+        # Stop sends the agent back to work
+        print(reason, file=sys.stderr)
+        return 2
+    if kind in ("shell", "edit"):
+        answer = {"permissionDecision": "deny", "permissionDecisionReason": reason}
+        print(json.dumps(answer))
+    elif kind == "stop":
+        print(json.dumps({"decision": "block", "reason": reason}))
+    else:
+        print(reason, file=sys.stderr)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -428,6 +601,10 @@ def main(argv: list[str] | None = None) -> int:
         "release-check", help="check that the default branch is ready to release"
     )
     p.set_defaults(func=cmd_release_check)
+    p = sub.add_parser("hook", help="run an agent hook; the agent's JSON on stdin")
+    p.add_argument("agent", choices=["claude", "copilot"])
+    p.add_argument("event", help="the agent's event name, e.g. PreToolUse")
+    p.set_defaults(func=cmd_hook)
 
     args = parser.parse_args(argv)
     return args.func(args)
