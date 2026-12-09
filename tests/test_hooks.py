@@ -127,3 +127,16 @@ def test_stop(agents, repo, monkeypatch, capsys):
     )
     assert code == 0
     assert json.loads(out)["decision"] == "block"
+
+
+def test_cursor_payloads(agents, repo, monkeypatch, capsys):
+    """Cursor runs the hooks of .claude/settings.json with its own tool names."""
+    payload = claude_shell(repo, "git commit -m 'feat: x'")
+    payload["tool_name"] = "Shell"
+    assert hook(agents, monkeypatch, capsys, "claude", "PreToolUse", payload)[0] == 2
+
+    (repo / "new.txt").write_text("TODO\n")
+    stop = {"cwd": str(repo), "status": "completed", "loop_count": 0}
+    assert hook(agents, monkeypatch, capsys, "claude", "Stop", stop)[0] == 2
+    stop["loop_count"] = 1  # Cursor sets no loop limit on Claude hooks
+    assert hook(agents, monkeypatch, capsys, "claude", "Stop", stop)[0] == 0

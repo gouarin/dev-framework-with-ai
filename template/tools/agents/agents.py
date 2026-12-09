@@ -509,7 +509,7 @@ def _args(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-SHELL_TOOLS = {"bash", "powershell"}
+SHELL_TOOLS = {"bash", "powershell", "shell"}
 EDIT_TOOLS = {"edit", "write", "notebookedit", "create", "multiedit"}
 
 
@@ -539,7 +539,9 @@ def cmd_hook(args: argparse.Namespace) -> int:
     payload = _payload()
     cwd = Path(payload.get("cwd") or os.getcwd())
     kind, value = event_from(args.agent, args.event, payload)
-    if kind == "stop" and payload.get("stop_hook_active"):
+    if kind == "stop" and (
+        payload.get("stop_hook_active") or payload.get("loop_count")
+    ):
         return 0  # already sent back once: let the agent stop
     if kind == "shell":
         reason = check_shell(value, cwd)
