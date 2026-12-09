@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a new greeting or a new option.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you need?
+      description: The problem you want to solve, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How you see it working.
