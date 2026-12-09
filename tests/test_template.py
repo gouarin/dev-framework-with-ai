@@ -42,7 +42,8 @@ def apply_template(project: Path, agents: list[str]) -> None:
 
 
 @pytest.mark.parametrize(
-    "agents", [["claude", "copilot"], ["codex", "gemini", "pi"], ["cursor"]]
+    "agents",
+    [["claude", "copilot"], ["codex", "gemini", "pi"], ["cursor"], ["opencode"]],
 )
 def test_generated_files(tmp_path, agents):
     project = copy_fixture("python", tmp_path / "project")
@@ -63,6 +64,10 @@ def test_generated_files(tmp_path, agents):
     assert claude.exists() is reads_claude_files
     copilot = project / ".github" / "hooks" / "agents.json"
     assert copilot.exists() is ("copilot" in agents)
+    pi = project / ".pi" / "extensions" / "agents.ts"
+    assert pi.exists() is ("pi" in agents)
+    opencode = project / ".opencode" / "plugins" / "agents.ts"
+    assert opencode.exists() is ("opencode" in agents)
     setup = project / ".github" / "workflows" / "copilot-setup-steps.yml"
     assert setup.exists() is ("copilot" in agents)
     for adapter in (claude, copilot):

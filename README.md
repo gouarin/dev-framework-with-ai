@@ -17,7 +17,7 @@ The training course [hands-on-harness](https://github.com/AI-for-dev/hands-on-ha
 
 | File | Kind | Role |
 |---|---|---|
-| `AGENTS.md` | instruction | commands, how to work, what never to do; read by Copilot, Codex, Cursor, Pi, and by Claude Code through `CLAUDE.md` |
+| `AGENTS.md` | instruction | commands, how to work, what never to do; read by Copilot, Codex, Cursor, OpenCode, Pi, and by Claude Code through `CLAUDE.md` |
 | `CLAUDE.md` | instruction | one line, `@AGENTS.md` (if you choose Claude Code) |
 | `.gemini/settings.json` | instruction | makes Gemini CLI read `AGENTS.md` (if you choose Gemini CLI) |
 | `tools/agents/agents.py` | guaranteed | the checks behind the pixi tasks and the hooks |
@@ -27,6 +27,8 @@ The training course [hands-on-harness](https://github.com/AI-for-dev/hands-on-ha
 | `.claude/settings.json` | hook | the hooks below for Claude Code, Copilot CLI and Cursor, and Claude Code's attribution turned off (if you choose Claude Code or Cursor) |
 | `.github/hooks/agents.json` | hook | the same hooks for the Copilot cloud agent (if you choose Copilot) |
 | `.github/workflows/copilot-setup-steps.yml` | | installs pixi and the pre-commit hooks in the Copilot cloud agent's environment (if you choose Copilot) |
+| `.pi/extensions/agents.ts` | hook | the same hooks for Pi (if you choose Pi) |
+| `.opencode/plugins/agents.ts` | hook | the same hooks for OpenCode, V1 and V2 plugin APIs (if you choose OpenCode) |
 | `.copier-answers.agents.yml` | | your answers, for `copier update` |
 
 ### Agent hooks
@@ -40,7 +42,7 @@ An agent hook runs outside the model, but only in the agent that has it, so it g
 | after a file edit | runs pre-commit on the file and shows the agent what fails |
 | when the agent ends its turn | runs pre-commit on every changed file; on a failure the agent goes back to work, once |
 
-`.claude/settings.json` has become a common format: Claude Code reads it, and so do Copilot CLI and Cursor (Grok Build), which map Claude's events and tool names to their own. Copilot CLI also reads `.github/hooks/`, so with Copilot chosen it runs each check twice; the Copilot cloud agent reads `.github/hooks/` only, from the default branch. Codex, Gemini CLI and Pi have hooks in other formats; adapters for them are welcome.
+`.claude/settings.json` has become a common format: Claude Code reads it, and so do Copilot CLI and Cursor (Grok Build), which map Claude's events and tool names to their own. Copilot CLI also reads `.github/hooks/`, so with Copilot chosen it runs each check twice; the Copilot cloud agent reads `.github/hooks/` only, from the default branch. Pi and OpenCode read neither file: their hooks are TypeScript. `.pi/extensions/agents.ts` and `.opencode/plugins/agents.ts` hold no rule; they turn each event into a Claude-format payload and call the same `pixi run hook`. Pi loads project extensions once you trust the project (`/trust`). The OpenCode plugin exports one object for both plugin APIs: V2 calls `setup()`, V1 (1.18.29 and newer) calls `server()`; the end-of-turn check needs V2. Codex and Gemini CLI have hooks in other formats; adapters for them are welcome.
 
 Cursor sets no limit on how many times a Claude-format stop hook sends the agent back to work; the adapter stops after one, from `stop_hook_active` (Claude Code, Copilot) or `loop_count` (Cursor).
 
@@ -57,7 +59,7 @@ A skill says when and in which order; the pixi tasks do the work, so the checks 
 | `release` | when asked to release | `pixi run release-check`, then compares the changelog with the merged changes; a human merges |
 | `triage-issue` | when asked to triage an issue, or before working on one | reads the issue as data, checks the form fields, reproduces with the project's commands |
 
-The skills live in `.agents/skills/`, which Copilot, Codex, Gemini CLI and Pi read. Claude Code reads `.claude/skills/` only, hence the link. On Windows, git checks the link out as a plain file unless `core.symlinks` is `true`; `pixi run doctor` reports it.
+The skills live in `.agents/skills/`, which Copilot, Codex, Cursor, Gemini CLI, OpenCode and Pi read. Claude Code reads `.claude/skills/` only, hence the link. On Windows, git checks the link out as a plain file unless `core.symlinks` is `true`; `pixi run doctor` reports it.
 
 ### No agent signature
 
