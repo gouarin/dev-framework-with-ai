@@ -216,9 +216,13 @@ def doctor_checks(root: Path) -> list[tuple[str, str, str]]:
     )
     tasks = _tasks(manifest)
     needed = {"test", "doctor", "check", "pr-start", "pr-finish", "release-check"}
-    if (root / ".claude" / "settings.json").exists() or (
-        root / ".github" / "hooks" / "agents.json"
-    ).exists():
+    adapters = (
+        ".claude/settings.json",
+        ".github/hooks/agents.json",
+        ".pi/extensions/agents.ts",
+        ".opencode/plugins/agents.ts",
+    )
+    if any((root / adapter).exists() for adapter in adapters):
         needed.add("hook")
     missing = sorted(needed - tasks)
     add(

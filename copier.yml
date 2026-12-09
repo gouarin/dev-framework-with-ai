@@ -17,5 +17,6 @@ agents:
     Codex: codex
     Gemini CLI: gemini
     Cursor: cursor
+    OpenCode: opencode
     Pi: pi
   default: [claude, copilot]
