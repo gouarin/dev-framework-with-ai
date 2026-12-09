@@ -99,8 +99,9 @@ cat <<EOF
 Done: https://github.com/$repo
 
 Next, for the sandbox:
-1. Create a fine-grained token limited to $repo, with Contents, Issues and
-   Pull requests in read and write, Actions in read:
+1. Create a fine-grained token limited to $repo, with Contents, Issues,
+   Pull requests and Workflows in read and write, Actions in read. Workflows:
+   the pull request that adds the agent layer adds two workflows.
    https://github.com/settings/personal-access-tokens/new
 2. Give it to the sandbox:
    sbx secret set github --sandbox <sandbox name> -t <token>
