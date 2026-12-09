@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Record one scene of the demo video with vhs, after checking that the demo
+# repository is in the state the scene starts from.
+#
+#   demo/record.sh SCENE PROJECT [TAKE]
+#
+# SCENE is 1 to 6 (scene 7 is a still), PROJECT the clone of the demo
+# repository, TAKE a label for the output (default: 1). The video goes to
+# demo/out/NN-name-TAKE.mp4. Scenes run in order on a repository fresh from
+# demo/setup.sh; scene 3 is played by a human, outside the agent's sandbox.
+# Needs pixi (vhs, ttyd and ffmpeg come from conda-forge), gh and claude.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(dirname "$here")"
+scene="${1:?usage: demo/record.sh SCENE PROJECT [TAKE]}"
+project="$(cd "${2:?usage: demo/record.sh SCENE PROJECT [TAKE]}" && pwd)"
+take="${3:-1}"
+
+tapes=("$here"/tapes/0"$scene"-*.tape)
+tape="${tapes[0]}"
+[[ -f "$tape" ]] || { echo "error: no tape for scene $scene" >&2; exit 1; }
+
+die() { echo "error: $*" >&2; exit 1; }
+in_project() { git -C "$project" "$@"; }
+repo="$(cd "$project" && gh repo view --json nameWithOwner --jq .nameWithOwner)"
+# Issues and pull requests share their numbers.
+numbered() { gh api "repos/$repo/issues?state=all&per_page=100" --jq length; }
+pr_state() { gh pr view "$1" --repo "$repo" --json state --jq .state 2>/dev/null || echo NONE; }
+
+[[ "$(in_project branch --show-current)" == main ]] || die "$project is not on main"
+[[ -z "$(in_project status --porcelain)" ]] || die "$project has uncommitted changes"
+in_project pull -q
+
+case "$scene" in
+  1) [[ "$(in_project rev-list --count HEAD)" == 1 && "$(numbered)" == 0 ]] \
+       || die "scene 1 starts from a repository fresh from demo/setup.sh" ;;
+  2) [[ -f "$project/AGENTS.md" ]] || die "scene 2 needs the agent layer on main (scene 1)" ;;
+  3) [[ "$(numbered)" == 1 ]] || die "scene 3 starts after pull request #1 (scene 1)" ;;
+  4) [[ "$(numbered)" == 2 ]] || die "the issue must be #3: pull requests #1 and #2 first (scenes 1 and 3)" ;;
+  5) [[ -d "$project/worktree/3-bug-greet-returns-hello" ]] || die "scene 5 continues scene 4" ;;
+  6) [[ "$(pr_state 4)" == OPEN ]] || die "scene 6 needs pull request #4 open (scene 5)" ;;
+esac
+
+mkdir -p "$here/out"
+output="$here/out/$(basename "$tape" .tape)-$take.mp4"
+cd "$root"
+DEMO_PROJECT="$project" DEMO_TEMPLATE="$root" \
+  pixi exec -s vhs -s ttyd -s ffmpeg -- vhs -o "$output" "$tape"
+echo "Recorded $output"

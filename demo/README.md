@@ -22,3 +22,34 @@ demo/setup.sh --local /tmp/demo  # only builds the project, nothing on GitHub
 
 `setup.sh` then prints how to give the sandbox a token limited to that
 repository.
+
+## Recording
+
+`record.sh` records one scene with [vhs](https://github.com/charmbracelet/vhs)
+(`tapes/NN-*.tape`), as a 1280 x 720 MP4 in `demo/out/`. It first checks that
+the demo repository is where the scene starts: on a repository fresh from
+`setup.sh`, run the scenes in order.
+
+```bash
+demo/record.sh 1 ../demo-agent-layer       # scene 1, take 1
+demo/record.sh 2 ../demo-agent-layer 2     # scene 2, take 2
+```
+
+| Scene | Tape | Played by |
+|---|---|---|
+| 1 | `01-layer.tape`: the framework, then the agent layer through pull request #1 | the terminal |
+| 2 | `02-main.tape`: the agent asked to commit on `main` | Claude Code |
+| 3 | `03-signature.tape`: a signed commit, `--no-verify`, the red check (#2) | a human, on their machine |
+| 4 | `04-fix.tape`: issue #3, then the agent fixes it in a worktree | Claude Code |
+| 5 | `05-finish.tape`: the agent commits, pushes and opens pull request #4 | Claude Code |
+| 6 | `06-merge.tape`: checks, review, merge, cleanup | the terminal |
+
+The agent's answers vary from one take to the next: scene 2 may need several
+takes to show the refusal that cites `AGENTS.md`. A scene that ran cannot run
+again on the same repository; for a new take of scenes 1, 3 or 4 to 6,
+recreate the repository with `setup.sh`. Scene 2 leaves the repository as it
+found it.
+
+Each tape starts with hidden commands (`prepare.tape`, `trust.tape`): a short
+prompt, no pager, the project folder, and Claude Code's trust dialog accepted
+off screen.
