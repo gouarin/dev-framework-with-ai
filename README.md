@@ -6,29 +6,30 @@ It comes from the training course [Environnement de développement et automatisa
 
 ## What can the agent ignore?
 
-Every rule in a project is one of two kinds:
+Every rule in a project sits at one of three levels, set by who can get around it:
 
-- **guaranteed**: a tool enforces it whoever makes the change. pre-commit hooks, the CI and branch protection are in this group.
-- **instruction**: the agent reads it and may not follow it. `AGENTS.md`, skills and rules files are in this group.
+- **instruction**: the agent reads it and may not follow it. `AGENTS.md`, skills and rules files.
+- **local feedback**: a tool runs outside the model, on the machine where the work happens. Agent hooks run only in the agent that has them; git hooks are skipped with `--no-verify`. They guarantee nothing, but they show the error at once.
+- **guaranteed**: a tool applies off the machine, whoever makes the change. The CI, and a branch protection that requires its checks before merging, administrators included. Without that protection, the CI is one more feedback.
 
-The training course [hands-on-harness](https://github.com/AI-for-dev/hands-on-harness) measured the gap: a cleanup instruction written in a skill was followed less than one time in three. So this template puts every rule a tool can check into a tool. The text files only hold what no tool checks: the project's commands, how to work, and what never to do.
+The training course [hands-on-harness](https://github.com/AI-for-dev/hands-on-harness) measured the gap: a cleanup instruction written in a skill was followed less than one time in three. So this template puts every rule a tool can check into a tool, and into the CI when it can. The text files only hold what no tool checks: the project's commands, how to work, and what never to do.
 
 ## What it adds
 
-| File | Kind | Role |
+| File | Level | Role |
 |---|---|---|
 | `AGENTS.md` | instruction | commands, how to work, what never to do; read by Copilot, Codex, Cursor, OpenCode, Pi, and by Claude Code through `CLAUDE.md` |
 | `CLAUDE.md` | instruction | one line, `@AGENTS.md` (if you choose Claude Code) |
 | `.gemini/settings.json` | instruction | makes Gemini CLI read `AGENTS.md` (if you choose Gemini CLI) |
-| `tools/agents/agents.py` | guaranteed | the checks behind the pixi tasks and the hooks |
-| `.github/workflows/no-agent-signature.yml` | guaranteed | refuses a pull request whose commits or description carry an agent signature |
+| `tools/agents/agents.py` | | the checks behind the pixi tasks, the hooks and the CI job |
+| `.github/workflows/no-agent-signature.yml` | guaranteed, once required | refuses a pull request whose commits or description carry an agent signature |
 | `.agents/skills/` | instruction | four skills, in the open [Agent Skills](https://agentskills.io) format |
 | `.claude/skills` | instruction | a link to `.agents/skills`, for Claude Code (if you choose Claude Code or Cursor) |
-| `.claude/settings.json` | hook | the hooks below for Claude Code, Copilot CLI and Cursor, and Claude Code's attribution turned off (if you choose Claude Code or Cursor) |
-| `.github/hooks/agents.json` | hook | the same hooks for the Copilot cloud agent (if you choose Copilot) |
+| `.claude/settings.json` | local feedback | the hooks below for Claude Code, Copilot CLI and Cursor, and Claude Code's attribution turned off (if you choose Claude Code or Cursor) |
+| `.github/hooks/agents.json` | local feedback | the same hooks for the Copilot cloud agent (if you choose Copilot) |
 | `.github/workflows/copilot-setup-steps.yml` | | installs pixi and the pre-commit hooks in the Copilot cloud agent's environment (if you choose Copilot) |
-| `.pi/extensions/agents.ts` | hook | the same hooks for Pi (if you choose Pi) |
-| `.opencode/plugins/agents.ts` | hook | the same hooks for OpenCode, V1 and V2 plugin APIs (if you choose OpenCode) |
+| `.pi/extensions/agents.ts` | local feedback | the same hooks for Pi (if you choose Pi) |
+| `.opencode/plugins/agents.ts` | local feedback | the same hooks for OpenCode, V1 and V2 plugin APIs (if you choose OpenCode) |
 | `.copier-answers.agents.yml` | | your answers, for `copier update` |
 
 ### Agent hooks
@@ -66,7 +67,7 @@ The skills live in `.agents/skills/`, which Copilot, Codex, Cursor, Gemini CLI, 
 No commit and no pull request carries an agent's name: no `Co-authored-by` trailer for an agent, no "Generated with" line, no agent as commit author. The agents' own settings are not enough: the Copilot cloud agent always authors its commits, with no setting to turn it off. Two checks enforce it for every agent:
 
 - a `commit-msg` hook, run by pre-commit, refuses the commit message;
-- the CI checks every commit of the pull request and its description, before the merge.
+- the CI job `no-agent-signature` checks every commit of the pull request and its description, again whenever the description is edited. Make it a required check: then a pull request with a signature cannot be merged.
 
 The list of agent names is `AGENT_NAMES` in `tools/agents/agents.py`.
 
@@ -76,7 +77,7 @@ The template expects a project that has:
 
 - a `pixi.toml` with a `lint` environment that holds pre-commit, and a `test` environment with a `test` task;
 - a `.pre-commit-config.yaml`;
-- a protected default branch on GitHub.
+- a protected default branch on GitHub. For the checks to be a guarantee, the protection must require the CI jobs and the `no-agent-signature` check, and apply to administrators too.
 
 `pixi run doctor` checks these once the template is applied.
 
