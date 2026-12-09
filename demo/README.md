@@ -70,3 +70,16 @@ python demo/browser.py OWNER/demo-agent-layer demo/out/browser
 They expect the numbering of a full run: PR #1, PR #2, issue #3 and the
 agent's PR #5. Behind a proxy, set `HTTPS_PROXY`; GitHub's styles come from
 `github.githubassets.com`, which the proxy must let through.
+
+`demo/edit.py` assembles the takes and the browser shots into the video, in
+two cuts: the full one and a three-minute excerpt.
+
+```bash
+python demo/edit.py TAKES_DIR demo/out/edit
+```
+
+Before each scene, a card says what it does and why. Under the takes, a
+subtitle band names the level of rule at work (instruction, local feedback,
+guarantee). Waits are sped up, and frames are held still long enough to read
+the agent's answers. The timeline in `edit.py` points at moments of one
+recording: after a new recording, check its times against the takes.
