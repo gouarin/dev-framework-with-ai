@@ -4,6 +4,7 @@ These tests install pixi environments and pre-commit hooks: they need the
 network and take a few minutes.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -55,6 +56,16 @@ def test_generated_files(tmp_path, agents):
     if "claude" in agents:
         assert link.resolve() == skills.resolve()
     assert (project / ".gemini" / "settings.json").exists() is ("gemini" in agents)
+    claude = project / ".claude" / "settings.json"
+    assert claude.exists() is ("claude" in agents)
+    copilot = project / ".github" / "hooks" / "agents.json"
+    assert copilot.exists() is ("copilot" in agents)
+    setup = project / ".github" / "workflows" / "copilot-setup-steps.yml"
+    assert setup.exists() is ("copilot" in agents)
+    for adapter in (claude, copilot):
+        if adapter.exists():
+            commands = json.dumps(json.loads(adapter.read_text()))
+            assert "pixi run --quiet" in commands and " hook " in commands
     assert "agents:" in (project / ".copier-answers.agents.yml").read_text()
 
 
