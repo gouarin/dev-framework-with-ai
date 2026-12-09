@@ -116,3 +116,43 @@ def test_skill_spec(agents, tmp_path):
 )
 def test_template_skills(agents, skill):
     assert agents._skill_problems(skill) == []
+
+
+def _statuses(agents, info, rules):
+    return [status for status, _, _ in agents.protection_checks("main", info, rules)]
+
+
+def test_protection_classic(agents):
+    info = {
+        "protected": True,
+        "protection": {
+            "required_status_checks": {
+                "enforcement_level": "everyone",
+                "contexts": ["no-agent-signature", "test"],
+            }
+        },
+    }
+    assert _statuses(agents, info, []) == ["ok", "ok", "ok"]
+    info["protection"]["required_status_checks"]["enforcement_level"] = "non_admins"
+    assert _statuses(agents, info, []) == ["ok", "ok", "warn"]
+
+
+def test_protection_ruleset(agents):
+    rules = [
+        {
+            "type": "required_status_checks",
+            "parameters": {
+                "required_status_checks": [{"context": "no-agent-signature"}]
+            },
+        }
+    ]
+    # rulesets do not expose their bypass list to this endpoint: always warn
+    assert _statuses(agents, {"protected": True}, rules) == ["ok", "ok", "warn"]
+    assert _statuses(agents, None, []) == ["warn", "warn", "warn"]
+
+
+def test_pr_start_prints_cd(agents, git_repo, monkeypatch, capsys):
+    (git_repo / ".git" / "info" / "exclude").write_text("worktree/\n")
+    monkeypatch.chdir(git_repo)
+    assert agents.main(["pr-start", "fix-empty-name"]) == 0
+    assert "cd worktree/fix-empty-name" in capsys.readouterr().out

@@ -66,7 +66,7 @@ The skills live in `.agents/skills/`, which Copilot, Codex, Cursor, Gemini CLI, 
 No commit and no pull request carries an agent's name: no `Co-authored-by` trailer for an agent, no "Generated with" line, no agent as commit author. The agents' own settings are not enough: the Copilot cloud agent always authors its commits, with no setting to turn it off. Two checks enforce it for every agent:
 
 - a `commit-msg` hook, run by pre-commit, refuses the commit message;
-- the CI checks every commit of the pull request and its description, before the merge.
+- the CI job `no-agent-signature` checks every commit of the pull request and its description, again whenever the description is edited. Make it a required check: then a pull request with a signature cannot be merged.
 
 The list of agent names is `AGENT_NAMES` in `tools/agents/agents.py`.
 
@@ -76,7 +76,7 @@ The template expects a project that has:
 
 - a `pixi.toml` with a `lint` environment that holds pre-commit, and a `test` environment with a `test` task;
 - a `.pre-commit-config.yaml`;
-- a protected default branch on GitHub.
+- a protected default branch on GitHub. For the checks to be a guarantee, the protection must require the CI jobs and the `no-agent-signature` check, and apply to administrators too.
 
 `pixi run doctor` checks these once the template is applied.
 
