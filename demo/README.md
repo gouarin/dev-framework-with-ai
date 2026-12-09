@@ -59,3 +59,14 @@ start the agent's sessions over.
 Each tape starts with hidden commands (`prepare.tape`, `trust.tape`): a short
 prompt, no pager, the project folder, and Claude Code's trust dialog accepted
 off screen.
+
+The browser shots open the public pages of the demo repository, logged out:
+
+```bash
+pip install playwright && playwright install chromium
+python demo/browser.py OWNER/demo-agent-layer demo/out/browser
+```
+
+They expect the numbering of a full run: PR #1, PR #2, issue #3 and the
+agent's PR #5. Behind a proxy, set `HTTPS_PROXY`; GitHub's styles come from
+`github.githubassets.com`, which the proxy must let through.
