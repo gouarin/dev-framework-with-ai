@@ -1,0 +1,13 @@
+# Put this line at the top of .pre-commit-config.yaml, so that
+# `pre-commit install` also installs the commit-msg hook:
+default_install_hook_types: [pre-commit, commit-msg]
+
+# and add this repository to the `repos` list:
+repos:
+  - repo: local
+    hooks:
+      - id: no-agent-signature
+        name: no agent signature in the commit message
+        entry: python tools/agents/agents.py check-message
+        language: python
+        stages: [commit-msg]

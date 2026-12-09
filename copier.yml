@@ -1,0 +1,21 @@
+_min_copier_version: "9.4"
+_subdirectory: template
+_preserve_symlinks: true
+_answers_file: .copier-answers.agents.yml
+
+project_name:
+  type: str
+  help: Project name, as written at the top of AGENTS.md
+
+agents:
+  type: str
+  help: Coding agents to configure (AGENTS.md and .agents/skills serve every agent)
+  multiselect: true
+  choices:
+    Claude Code: claude
+    GitHub Copilot: copilot
+    Codex: codex
+    Gemini CLI: gemini
+    Cursor: cursor
+    Pi: pi
+  default: [claude, copilot]

@@ -1,0 +1,9 @@
+# Tasks of the agent layer: merge them into the [feature.lint.tasks] table of
+# pixi.toml (create the table if it does not exist).
+[feature.lint.tasks]
+doctor = "python tools/agents/agents.py doctor"
+lint-all = { cmd = "pre-commit run --all-files", env = { SKIP = "no-commit-to-branch" } }
+check = { depends-on = ["lint-all", { task = "test", environment = "test" }] }
+pr-start = "python tools/agents/agents.py pr-start"
+pr-finish = { cmd = "python tools/agents/agents.py pr-finish", depends-on = ["check"] }
+release-check = { cmd = "python tools/agents/agents.py release-check", depends-on = ["check"] }

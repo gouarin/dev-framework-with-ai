@@ -1,0 +1,95 @@
+# dev-framework-with-ai
+
+A [copier](https://copier.readthedocs.io) template that adds an agent layer to a project that already has a development framework: a pixi environment, pre-commit hooks, a CI on GitHub Actions and a protected default branch. It works with any coding agent, and it gives agents the same rules as humans.
+
+It comes from the training course [Environnement de développement et automatisation](https://github.com/gouarin/dev_env_and_automatisation) (in French). The course builds the framework; this template adds what agents need on top of it.
+
+## What can the agent ignore?
+
+Every rule in a project is one of two kinds:
+
+- **guaranteed**: a tool enforces it whoever makes the change. pre-commit hooks, the CI and branch protection are in this group.
+- **instruction**: the agent reads it and may not follow it. `AGENTS.md`, skills and rules files are in this group.
+
+The training course [hands-on-harness](https://github.com/AI-for-dev/hands-on-harness) measured the gap: a cleanup instruction written in a skill was followed less than one time in three. So this template puts every rule a tool can check into a tool. The text files only hold what no tool checks: the project's commands, how to work, and what never to do.
+
+## What it adds
+
+| File | Kind | Role |
+|---|---|---|
+| `AGENTS.md` | instruction | commands, how to work, what never to do; read by Copilot, Codex, Cursor, Pi, and by Claude Code through `CLAUDE.md` |
+| `CLAUDE.md` | instruction | one line, `@AGENTS.md` (if you choose Claude Code) |
+| `.gemini/settings.json` | instruction | makes Gemini CLI read `AGENTS.md` (if you choose Gemini CLI) |
+| `tools/agents/agents.py` | guaranteed | the checks behind the pixi tasks and the hooks |
+| `.github/workflows/no-agent-signature.yml` | guaranteed | refuses a pull request whose commits or description carry an agent signature |
+| `.copier-answers.agents.yml` | | your answers, for `copier update` |
+
+Skills (`.agents/skills/`) and agent hooks come in the next versions.
+
+### No agent signature
+
+No commit and no pull request carries an agent's name: no `Co-authored-by` trailer for an agent, no "Generated with" line, no agent as commit author. The agents' own settings are not enough: the Copilot cloud agent always authors its commits, with no setting to turn it off. Two checks enforce it for every agent:
+
+- a `commit-msg` hook, run by pre-commit, refuses the commit message;
+- the CI checks every commit of the pull request and its description, before the merge.
+
+The list of agent names is `AGENT_NAMES` in `tools/agents/agents.py`.
+
+## Requirements
+
+The template expects a project that has:
+
+- a `pixi.toml` with a `lint` environment that holds pre-commit, and a `test` environment with a `test` task;
+- a `.pre-commit-config.yaml`;
+- a protected default branch on GitHub.
+
+`pixi run doctor` checks these once the template is applied.
+
+## Usage
+
+From the root of your project, on a branch:
+
+```bash
+pixi exec copier copy gh:gouarin/dev-framework-with-ai .
+```
+
+copier asks for the project name and the agents you use. Then paste the two snippets the template cannot write itself, since they go into files you already have:
+
+- [`snippets/pixi.toml`](snippets/pixi.toml): the tasks `doctor`, `check`, `pr-start`, `pr-finish`, `release-check`, into `[feature.lint.tasks]`;
+- [`snippets/pre-commit-config.yaml`](snippets/pre-commit-config.yaml): the `commit-msg` hook.
+
+Finally, install the hooks and check:
+
+```bash
+pixi run -e lint pre-commit install
+pixi run doctor
+```
+
+To follow later versions of the template:
+
+```bash
+pixi exec copier update --answers-file .copier-answers.agents.yml
+```
+
+## Tasks
+
+| Task | What it does |
+|---|---|
+| `pixi run doctor` | checks the requirements, the hooks, the skills, the protection of the default branch |
+| `pixi run check` | what the CI runs: pre-commit on every file, then the tests |
+| `pixi run pr-start <issue or branch>` | creates the branch and its worktree in `worktree/<branch>` |
+| `pixi run pr-finish --title "<title>"` | runs `check`, refuses agent signatures in the branch, checks the title follows Conventional Commits |
+| `pixi run release-check` | runs `check` and checks the default branch is clean and up to date |
+
+## Development
+
+```bash
+pixi run test       # fast tests
+pixi run test-all   # also applies the template to a C++ and a Python project (network, minutes)
+```
+
+The projects in `tests/fixtures` follow the requirements above; the slow tests apply the template to them, paste the snippets, and check that `doctor` and `check` pass and that a signed commit is refused.
+
+## License
+
+BSD-3-Clause.
