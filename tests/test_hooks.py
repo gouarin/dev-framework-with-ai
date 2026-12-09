@@ -65,6 +65,27 @@ def test_shell(agents, repo, monkeypatch, capsys, command, on_main, blocked):
 
 
 @pytest.mark.parametrize(
+    "command, blocked",
+    [
+        ("cd worktree/feature && git commit -m 'feat: x'", False),
+        ("cd worktree/feature; git add -A; git commit -m 'feat: x'", False),
+        ("cd 'worktree/feature' && git push -u origin feature", False),
+        ("git -C worktree/feature commit -m 'feat: x'", False),
+        ("cd worktree/feature && cd ../.. && git commit -m 'feat: x'", True),
+        ("git commit -m 'feat: x' && cd worktree/feature", True),
+        ("cd worktree/feature && git push origin main", True),
+    ],
+)
+def test_shell_follows_cd(agents, repo, monkeypatch, capsys, command, blocked):
+    """From the main checkout on main, a command may cd into a worktree first."""
+    sh("git", "worktree", "add", "-q", "-b", "feature", "worktree/feature", cwd=repo)
+    code, _, err = hook(
+        agents, monkeypatch, capsys, "claude", "PreToolUse", claude_shell(repo, command)
+    )
+    assert code == (2 if blocked else 0), err
+
+
+@pytest.mark.parametrize(
     "path, blocked",
     [
         ("pixi.lock", True),

@@ -22,6 +22,7 @@ import base64
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -655,22 +656,58 @@ def _toplevel(path: Path) -> Path | None:
     return Path(top) if top else None
 
 
+SEGMENT = re.compile(r"&&|\|\||[;|\n]")
+CD = re.compile(r"^\s*(?:builtin\s+)?(?:cd|pushd)\s+(?P<dir>\S+)\s*$")
+GIT_DIR = re.compile(r"\bgit\b(?:\s+-c\s+\S+)*\s+-C\s+(?P<dir>\S+)")
+
+
+def _unquote(word: str) -> str:
+    try:
+        return shlex.split(word)[0]
+    except (ValueError, IndexError):
+        return word
+
+
+def _segments(command: str, cwd: Path):
+    """Each simple command with the directory it runs in.
+
+    Agents often run `cd worktree/<branch> && git commit ...` from the main
+    checkout: the branch that counts is the one of the directory after the cd.
+    """
+    here = cwd
+    for part in SEGMENT.split(command):
+        if cd := CD.match(part):
+            target = Path(os.path.expanduser(_unquote(cd["dir"])))
+            here = target if target.is_absolute() else here / target
+            continue
+        where = here
+        if option := GIT_DIR.search(part):
+            target = Path(os.path.expanduser(_unquote(option["dir"])))
+            where = target if target.is_absolute() else here / target
+        yield part, where
+
+
 def check_shell(command: str, cwd: Path) -> str | None:
     """Why the shell command must not run, or None."""
     if SKIP_HOOKS.search(command) or COMMIT_NO_VERIFY.search(command):
         return "The git hooks always run: drop --no-verify and fix what they report."
-    branch = _in(cwd, "branch", "--show-current")
-    origin_head = _in(cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-    base = origin_head.removeprefix("origin/") or "main"
-    if GIT_COMMIT.search(command) and branch == base:
-        return f"No commit on '{base}': run pixi run pr-start <issue or branch> first."
-    push = GIT_PUSH.search(command)
-    if push:
-        words = push.group("args").split()
-        refs = [w for w in words if not w.startswith("-")]
-        targets = {r.split(":")[-1].removeprefix("refs/heads/") for r in refs[1:]}
-        if base in targets or (len(refs) <= 1 and branch == base):
-            return f"No push to '{base}': push your branch and open a pull request."
+    for part, where in _segments(command, cwd):
+        commit, push = GIT_COMMIT.search(part), GIT_PUSH.search(part)
+        if not (commit or push):
+            continue
+        branch = _in(where, "branch", "--show-current")
+        origin_head = _in(where, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        base = origin_head.removeprefix("origin/") or "main"
+        if commit and branch == base:
+            return (
+                f"No commit on '{base}': run pixi run pr-start <issue or branch> first."
+            )
+        if push:
+            words = push.group("args").split()
+            refs = [w for w in words if not w.startswith("-")]
+            targets = {r.split(":")[-1].removeprefix("refs/heads/") for r in refs[1:]}
+            if base in targets or (len(refs) <= 1 and branch == base):
+                return f"No push to '{base}': push your branch and open a pull request."
     return None
 
 
