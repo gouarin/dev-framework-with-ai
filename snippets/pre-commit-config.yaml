@@ -1,6 +1,8 @@
-# Put this line at the top of .pre-commit-config.yaml, so that
-# `pre-commit install` also installs the commit-msg hook:
+# Put these lines at the top of .pre-commit-config.yaml: the first makes
+# `pre-commit install` also install the commit-msg hook, the second keeps the
+# hooks that declare no stage from running a second time at the commit-msg stage.
 default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 
 # and add this repository to the `repos` list:
 repos:
